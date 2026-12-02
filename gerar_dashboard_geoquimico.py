@@ -72,7 +72,7 @@ TOPO_NPY = MODELO_3D_DIR / "dados_entrada" / "topografia_drone" / "topografia_xy
 TREND_A, TREND_B = 0.01034, -0.00025
 TREND_X0, TREND_Y0 = 592300.0, 7015058.8
 Z_REF_TILT = 1053.5
-PROFUNDIDADE_SERRA_ALTA = 350.0
+PROFUNDIDADE_SERRA_ALTA = 430.0  # nome historico: agora e o topo da Irati (limite inferior das soleiras)
 ESPESSURA_MINIMA_SILL = 27.0  # mediana real de campo -- mesmo piso do visualizador 3D
 ESPESSURA_MEDIANA_DIQUE = 6.0  # mediana real de campo (05_gerar_solidos_visualizacao.py) -- o
 # dique nao tem uma base geologica equivalente a Serra Alta do sill (corta a sequencia toda

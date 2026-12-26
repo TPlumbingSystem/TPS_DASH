@@ -319,46 +319,45 @@ def calcular_colunas(registros):
     return colunas, max_total
 
 
-def carregar_resumo_corpos(registros_geoq):
-    resumo = {"sill_diabasio": {"nome": "Soleira (sill)", "area_km2": 0.0, "n_poligonos": 0, "alto": 0, "baixo": 0, "volume_km3": None},
-              "dique": {"nome": "Dique", "area_km2": 0.0, "n_poligonos": 0, "alto": 0, "baixo": 0, "volume_km3": None}}
-    if LITOLOGIA_ATUALIZADA.exists():
-        gdf = gpd.read_file(LITOLOGIA_ATUALIZADA)
-        mapa_tipo = {"Soleira": "sill_diabasio", "Dique": "dique"}
-        for tipo, grupo in gdf.groupby("formacao"):
-            chave = mapa_tipo.get(tipo)
-            if not chave:
-                continue
-            area_m2 = float(grupo.geometry.area.sum())
-            resumo[chave]["area_km2"] = area_m2 / 1e6
-            resumo[chave]["n_poligonos"] = int(len(grupo))
-            if chave == "dique":
-                resumo[chave]["volume_km3"] = area_m2 * ESPESSURA_MEDIANA_DIQUE / 1e9
-            elif chave == "sill_diabasio" and TOPO_NPY.exists():
-                xyz = np.load(TOPO_NPY)
-                linear = LinearNDInterpolator(xyz[:, :2], xyz[:, 2])
-                nearest = NearestNDInterpolator(xyz[:, :2], xyz[:, 2])
+def carregar_resumo_corpos():
+    """Area, numero de poligonos e volume estimado de cada classe de intrusiva (Soleira/Finger/Dique x Alto/Baixo-Ti).
+    Area = digitalizada em planta (litologia atualizada). Volume: soleira e finger = topografia real menos o topo da Serra
+    Alta (piso de ESPESSURA_MINIMA_SILL); dique = ESPESSURA_MEDIANA_DIQUE x area. Devolve lista de dicts na ordem de itx.CLASSES."""
+    if not LITOLOGIA_ATUALIZADA.exists():
+        return []
+    gdf = itx.rotular(gpd.read_file(LITOLOGIA_ATUALIZADA))
+    intrusivas = gdf[gdf["tipo"] == "intrusiva"]
+    elevacao_fn = None
+    if TOPO_NPY.exists():
+        xyz = np.load(TOPO_NPY)
+        linear = LinearNDInterpolator(xyz[:, :2], xyz[:, 2])
+        nearest = NearestNDInterpolator(xyz[:, :2], xyz[:, 2])
 
-                def elevacao_fn(x, y):
-                    z = linear(x, y)
-                    return float(z) if not np.isnan(z) else float(nearest(x, y))
+        def elevacao_fn(x, y):
+            z = linear(x, y)
+            return float(z) if not np.isnan(z) else float(nearest(x, y))
 
-                resumo[chave]["volume_km3"] = calcular_volume_sill_m3(grupo, elevacao_fn) / 1e9
-    # amostras de furo (Soleira Bela Vista) nao tem litologia preenchida no
-    # CSV, mas sao todas do corpo da soleira (nome do furo ja diz) -- as 3
-    # amostras de referencia nao tem associacao espacial/litologica, ficam
-    # de fora da contagem por corpo.
-    for g in registros_geoq:
-        litologia = g["litologia"]
-        if not litologia and g["origem"] and g["origem"].startswith("Furo"):
-            litologia = "sill_diabasio"
-        if litologia not in resumo or not g["classificacao_ti"]:
+    linhas = []
+    for chave, _classe, rotulo, grupo, cor in itx.CLASSES:
+        sub = intrusivas[intrusivas["unidade"] == rotulo]
+        if not len(sub):
             continue
-        if g["classificacao_ti"] == "Alto-Ti":
-            resumo[litologia]["alto"] += 1
-        elif g["classificacao_ti"] == "Baixo-Ti":
-            resumo[litologia]["baixo"] += 1
-    return list(resumo.values())
+        area_m2 = float(sub.geometry.area.sum())
+        if grupo == "Dique":
+            volume = area_m2 * ESPESSURA_MEDIANA_DIQUE / 1e9
+        else:
+            volume = calcular_volume_sill_m3(sub, elevacao_fn) / 1e9 if elevacao_fn else None
+        forma, ti = chave.split("_")
+        linhas.append({"chave": chave, "rotulo": rotulo, "forma": forma, "ti": ti, "cor": cor,
+                       "area_km2": area_m2 / 1e6, "n_poligonos": int(len(sub)), "volume_km3": volume})
+    return linhas
+
+
+def somar_corpos(linhas):
+    """Soma area, poligonos e volume de uma lista de linhas (volume None se alguma linha nao tem volume)."""
+    vols = [l["volume_km3"] for l in linhas]
+    return {"area_km2": sum(l["area_km2"] for l in linhas), "n_poligonos": sum(l["n_poligonos"] for l in linhas),
+            "volume_km3": None if any(v is None for v in vols) else sum(vols)}
 
 
 # ======================================================================
@@ -829,11 +828,13 @@ def main():
             if g["classificacao_ti"] in MAPA_TI_GEOQ:
                 r["classificacao_ti"] = MAPA_TI_GEOQ[g["classificacao_ti"]]
 
-    print("Carregando resumo dos corpos intrusivos (área + classificação)...")
-    resumo_corpos = carregar_resumo_corpos(registros_geoq)
+    print("Calculando área e volume dos corpos intrusivos por classe...")
+    resumo_corpos = carregar_resumo_corpos()
     for corpo in resumo_corpos:
-        print(f"  {corpo['nome']}: {corpo['area_km2']:.1f} km² ({corpo['n_poligonos']} polígonos) — "
-              f"{corpo['alto']} Alto-Ti, {corpo['baixo']} Baixo-Ti")
+        v = corpo["volume_km3"]
+        print(f"  {corpo['rotulo']}: {corpo['area_km2']:.2f} km², {'—' if v is None else f'{v:.3f} km³'} ({corpo['n_poligonos']} polígonos)")
+    _t = somar_corpos(resumo_corpos)
+    print(f"  Total: {_t['area_km2']:.2f} km², {_t['volume_km3']:.3f} km³ ({_t['n_poligonos']} polígonos)")
 
     print("Calculando estatísticas dos elementos químicos...")
     estat_oxidos, estat_tracos = calcular_estatisticas_elementos()
@@ -1010,30 +1011,34 @@ def main():
         </tr>""")
     tabela_html = "".join(linhas_tabela)
 
+    def _num_vol(v):
+        return "—" if v is None else (f"{v:.2f}" if v >= 1 else f"{v:.3f}")
+
+    _total = somar_corpos(resumo_corpos)
+    _vol_total = _total["volume_km3"] or 0.0
+
+    def _linha(css, nome, dados, cor=None):
+        ponto = f'<span class="quad-cor" style="background:{cor}"></span>' if cor else ""
+        pct = "—" if not _vol_total or dados["volume_km3"] is None else f'{dados["volume_km3"] / _vol_total * 100:.1f} %'
+        return (f'<tr class="{css}"><td>{ponto}{nome}</td>'
+                f'<td>{dados["area_km2"]:.2f}</td><td>{_num_vol(dados["volume_km3"])}</td><td>{pct}</td></tr>')
+
+    _forma_nome = {"soleira": "Soleira", "finger": "Finger", "dique": "Dique"}
     linhas_resumo = []
-    for corpo in resumo_corpos:
-        total_ti = corpo["alto"] + corpo["baixo"]
-        pct_alto = (corpo["alto"] / total_ti * 100) if total_ti else 0
-        pct_baixo = 100 - pct_alto if total_ti else 0
-        barra = (
-            f'<div class="barra-ti"><div class="seg-alto" style="width:{pct_alto:.1f}%"></div>'
-            f'<div class="seg-baixo" style="width:{pct_baixo:.1f}%"></div></div>'
-            f'<div class="legenda-barra">{corpo["alto"]} Alto · {corpo["baixo"]} Baixo</div>'
-            if total_ti else '<div class="legenda-barra">Sem amostra classificada</div>'
-        )
-        volume_txt = f"{corpo['volume_km3']:.2f} km³" if corpo["volume_km3"] is not None else "—"
-        linhas_resumo.append(f"""
-        <tr>
-            <td>{corpo['nome']}</td>
-            <td>{corpo['area_km2']:.1f} km²</td>
-            <td>{volume_txt}</td>
-            <td>{corpo['n_poligonos']}</td>
-            <td>{barra}</td>
-        </tr>""")
+    for ti, nome_ti, cor_ti in (("alto", "Alto-Ti", COR_TI_ALTO), ("baixo", "Baixo-Ti", COR_TI_BAIXO)):
+        do_ti = [l for l in resumo_corpos if l["ti"] == ti]
+        if not do_ti:
+            continue
+        linhas_resumo.append(_linha("grupo-ti", nome_ti, somar_corpos(do_ti), cor_ti))
+        for l in do_ti:
+            linhas_resumo.append(_linha("sub-ti", _forma_nome[l["forma"]], l))
+    linhas_resumo.append(_linha("total-ti", "Total", _total))
     resumo_corpos_html = "".join(linhas_resumo)
-    _cl = itx.rotular(gpd.read_file(LITOLOGIA_ATUALIZADA))
-    _area = _cl[_cl["tipo"] == "intrusiva"].groupby("unidade")["area_km2"].sum()
-    classes_html = " · ".join(f'<span style="color:{c};font-size:14px">■</span> {r} {_area[r]:.2f} km²' for r, c in zip(itx.ROTULOS, itx.CORES) if r in _area)
+    _pct_alto = (somar_corpos([l for l in resumo_corpos if l["ti"] == "alto"])["volume_km3"] or 0) / _vol_total * 100 if _vol_total else 0
+    barra_volume_html = (
+        f'<div class="barra-ti"><div class="seg-alto" style="width:{_pct_alto:.1f}%"></div>'
+        f'<div class="seg-baixo" style="width:{100 - _pct_alto:.1f}%"></div></div>'
+        f'<div class="legenda-barra">Volume: {_pct_alto:.1f} % Alto-Ti · {100 - _pct_alto:.1f} % Baixo-Ti</div>') if _vol_total else ""
 
     def montar_linhas_estatisticas(lista_stats):
         linhas = []
@@ -1113,6 +1118,18 @@ def main():
   .barra-ti .seg-baixo {{ background: {COR_TI_BAIXO}; }}
   .legenda-barra {{ font-size: 10px; opacity: 0.65; }}
   .nota-resumo {{ font-size: 10px; opacity: 0.5; margin: 0 14px 10px 14px; line-height: 1.4; }}
+  .bloco-barra {{ margin: 6px 10px 0 10px; }}
+  .tabela-corpos {{ margin: 6px 10px; width: calc(100% - 20px); table-layout: auto; }}
+  .tabela-corpos th, .tabela-corpos td {{ padding-left: 4px; padding-right: 4px; }}
+  .tabela-corpos th:not(:first-child), .tabela-corpos td:not(:first-child) {{ text-align: right; }}
+  .tabela-corpos td:not(:first-child) {{ font-variant-numeric: tabular-nums; white-space: nowrap; }}
+  .tabela-corpos th {{ vertical-align: bottom; line-height: 1.25; }}
+  .tabela-corpos td:first-child {{ white-space: nowrap; }}
+  .tabela-corpos .quad-cor {{ display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: middle; position: relative; top: -1px; }}
+  .tabela-corpos tr.grupo-ti td {{ font-weight: 600; border-top: 1px solid var(--borda-fraca); padding-top: 7px; }}
+  .tabela-corpos tr.sub-ti td:first-child {{ padding-left: 20px; opacity: 0.88; }}
+  .tabela-corpos tr.total-ti td {{ font-weight: 700; border-top: 1px solid {MARCA_ROXO}; border-bottom: none; padding-top: 7px; }}
+  .tabela-corpos .ajuda-tip {{ display: inline-block; width: 13px; height: 13px; line-height: 13px; text-align: center; border-radius: 50%; border: 1px solid currentColor; font-size: 9px; opacity: 0.6; cursor: help; margin-left: 2px; }}
   .subtitulo-estatistica {{ font-size: 11px; font-weight: 600; opacity: 0.75; margin: 10px 14px 0 14px; text-transform: uppercase; letter-spacing: 0.04em; }}
   .tabela-estatistica td:first-child {{ white-space: nowrap; }}
   .faixa-elemento {{ position: relative; width: 100%; min-width: 70px; height: 10px; }}
@@ -1203,13 +1220,12 @@ def main():
       </div>
     </div>
     <div class="painel painel-estatico">
-      <h2>Corpos intrusivos — área, volume &amp; classificação</h2>
-      <table class="tabela-resumo">
-        <thead><tr><th>Corpo</th><th>Área</th><th>Volume</th><th>Polígonos</th><th>Classificação Ti</th></tr></thead>
+      <h2>Corpos intrusivos — área e volume</h2>
+      <div class="bloco-barra">{barra_volume_html}</div>
+      <table class="tabela-resumo tabela-corpos">
+        <thead><tr><th>Tipo</th><th>Área (km²)</th><th>Volume (km³) <span class="ajuda-tip" title="Volume estimado. Soleira e finger: topografia real menos o topo da Serra Alta, com piso de 27 m. Dique: espessura mediana de campo de 6 m × área. Área digitalizada em planta (litologia atualizada).">?</span></th><th>% do volume</th></tr></thead>
         <tbody>{resumo_corpos_html}</tbody>
       </table>
-      <p class="nota-resumo" style="opacity:.9">Área mapeada por classe: {classes_html}</p>
-      <p class="nota-resumo">Área digitalizada em planta (litologia atualizada) · volume estimado (sill: topografia real menos topo da Serra Alta, piso de 27m · dique: espessura mediana de campo de 6m × área) · classificação Ti das amostras de geoquímica (furo contam como soleira; 3 amostras de referência sem corpo associado ficam de fora)</p>
     </div>
   </div>
   <div class="painel col-graficos">

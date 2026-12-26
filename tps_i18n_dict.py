@@ -201,3 +201,12 @@ FRAG = [
     ["Depósitos de planície de maré arenosos", "Sandy tidal-flat deposits"], ["Gnaisses Granulíticos", "Granulitic Gneisses"],
     ["Granito ", "Granite "], ["rítmica", "rhythmic"], ["pelítica", "pelitic"],
 ]
+
+DICT.update({
+    "Corpos intrusivos — área e volume": "Intrusive bodies — area and volume",
+    "Tipo": "Type", "Finger": "Finger", "Total": "Total",
+    "Área (km²)": "Area (km²)", "Volume (km³)": "Volume (km³)", "% do volume": "% of volume",
+    "Volume estimado. Soleira e finger: topografia real menos o topo da Serra Alta, com piso de 27 m. Dique: espessura mediana de campo de 6 m × área. Área digitalizada em planta (litologia atualizada).":
+        "Estimated volume. Sill and finger: real topography minus the top of the Serra Alta, with a 27 m floor. Dike: median field thickness of 6 m × area. Area digitized in plan view (updated lithology).",
+})
+RX.append([r"^Volume: ([\d.]+) % Alto-Ti · ([\d.]+) % Baixo-Ti$", "", "Volume: $1 % High-Ti · $2 % Low-Ti"])

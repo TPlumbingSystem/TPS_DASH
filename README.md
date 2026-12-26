@@ -123,3 +123,12 @@ A **Caroline Müller**, pelos dados de laboratório do LABLAM/UFSC, produzidos c
 
 **Afonso Henrique de Jesus** — Mestrado em Geologia, Universidade Federal de Santa Catarina (UFSC).
 Projeto: *Architecture and Geochemical Evolution of the Taió Intrusive Plumbing System* (Taió, SC — Bacia do Paraná).
+
+## Estruturas: estereograma e rosetas (novo)
+
+Seção "Estruturas" do painel de gráficos, gerada por `estruturas_dash.py`:
+
+- **Estereograma** (projeção equiárea de Schmidt, hemisfério inferior) com os polos das 137 medidas de campo (acamamento sedimentar, contato soleira–encaixante, fábrica interna da intrusão e fratura/falha) e contornos de densidade relativa dos polos do acamamento (indicativos, sem teste de significância).
+- **Rosetas de direção** (classes de 10°, simétricas): falhas, fraturas e diques da CPRM e lineamentos locais (+/−), pelo comprimento na área de estudo + 5 km; rumo das estruturas de campo e do acamamento, pelo número de medidas.
+- **Convenção de rumo:** a coluna `azimute_ou_strike_deg` é tratada como rumo pela regra da mão direita. Essa convenção **não está registrada** no banco de dados; é uma suposição e está escrita no gráfico.
+- Os dados de campo aparecem sempre como "dado de campo".

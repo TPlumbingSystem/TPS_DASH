@@ -210,3 +210,25 @@ DICT.update({
         "Estimated volume. Sill and finger: real topography minus the top of the Serra Alta, with a 27 m floor. Dike: median field thickness of 6 m × area. Area digitized in plan view (updated lithology).",
 })
 RX.append([r"^Volume: ([\d.]+) % Alto-Ti · ([\d.]+) % Baixo-Ti$", "", "Volume: $1 % High-Ti · $2 % Low-Ti"])
+
+# --- Dashboard: estruturas (estereograma e rosetas) ---
+DICT.update({
+    "Estruturas — estereograma e rosetas de direção": "Structures — stereogram and direction rosettes",
+    "Medidas de campo (rumo e mergulho) e lineamentos da CPRM. A convenção de rumo é suposta e está escrita no gráfico; rosetas de linhas: comprimento em classes de 10°, na área de estudo + 5 km.":
+        "Field measurements (strike and dip) and CPRM lineaments. The strike convention is assumed and is written on the chart; line rosettes: length in 10° classes, study area + 5 km.",
+    "Estereograma — polos das medidas de campo": "Stereogram — poles of field measurements",
+    "Acamamento sedimentar": "Sedimentary bedding", "Contato soleira–encaixante": "Sill–host-rock contact",
+    "Fábrica interna da intrusão": "Internal fabric of the intrusion", "Fratura / falha": "Fracture / fault",
+    "Densidade de polos do acamamento (indicativa)": "Bedding pole density (indicative)",
+    "Falhas (CPRM)": "Faults (CPRM)", "Fraturas (CPRM)": "Fractures (CPRM)", "Diques (CPRM)": "Dikes (CPRM)",
+    "Lineamentos locais (+)": "Local lineaments (+)", "Lineamentos locais (−)": "Local lineaments (−)",
+    "Rumo das estruturas de campo": "Strike of field structures",
+    "Rumo do acamamento (campo)": "Strike of bedding (field)",
+})
+for _pt, _en in (("Acamamento sedimentar", "Sedimentary bedding"), ("Contato soleira–encaixante", "Sill–host-rock contact"),
+                 ("Fábrica interna da intrusão", "Internal fabric of the intrusion"), ("Fratura / falha", "Fracture / fault")):
+    RX.append([r"^" + _pt + r" \(n=(\d+)\)$", "", _en + " (n=$1)"])
+RX.append([r"^Projeção equiárea \(Schmidt\), hemisfério inferior · (\d+) medidas de campo \(polos dos planos\)\. .*$", "",
+           "Equal-area projection (Schmidt), lower hemisphere · $1 field measurements (poles of the planes). Strike by the right-hand rule: assumed convention, not recorded in the database. White contours = relative density of bedding poles (max = 100), indicative, no significance test."])
+RX.append([r"^([\d.]+) km · preferencial (\d+)–(\d+)°$", "", "$1 km · preferred $2–$3°"])
+RX.append([r"^([\d.]+) medidas · preferencial (\d+)–(\d+)°$", "", "$1 measurements · preferred $2–$3°"])

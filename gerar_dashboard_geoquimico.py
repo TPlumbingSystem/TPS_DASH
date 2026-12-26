@@ -48,6 +48,8 @@ from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
 from shapely.geometry import Point
 from shapely.prepared import prep
 
+import estruturas_dash as estr
+
 # TPS_DASH (identidade nova) -- roda de dentro de 4_GIT_TPS/dash/, mas os dados
 # de origem continuam nas pastas originais do projeto.
 BASE = Path(__file__).parent
@@ -923,6 +925,17 @@ def main():
     fig_tas = montar_tas(pontos=registros_geoq)
     fig_afm = montar_afm(pontos=registros_geoq)
     fig_shand = montar_shand(pontos=registros_geoq)
+
+    # estruturas: estereograma das medidas de campo + rosetas de direcao (lineamentos CPRM/locais e medidas de campo)
+    print("Estruturas (estereograma e rosetas)...")
+    tema_estr = dict(papel=MARCA_NAVY, plot=COR_PAINEL, texto=MARCA_CINZA_CLARO, grade="#3a3f52", linha="#6b7390", fonte=MARCA_FONTE)
+    banco = MESTRADO / "2_Banco_de_Dados"
+    medidas_estr = estr.carregar_medidas(banco / "Unificação" / "GPKG_Novos" / "nuvem_pontos_direcoes.gpkg")
+    figs_estr = {"grafico-estereo": estr.montar_estereograma(medidas_estr, tema_estr)}
+    figs_estr.update(estr.montar_rosetas(
+        estr.carregar_conjuntos(banco / "dados_base" / "geologia_regional_sc.gpkg", banco / "Unificação" / "lineamentos_direcoes.gpkg"),
+        medidas_estr, tema_estr))
+    print(f"  {len(medidas_estr)} medidas; {len(figs_estr)} graficos")
     figs_peate = montar_blocos_peate(registros_geoq)
 
     # ------------------------------------------------------------
@@ -975,7 +988,15 @@ def main():
     secao_harker = (
         '<h3 class="titulo-secao">Diagramas de Harker</h3>'
         f'<div class="grade-2">{cartoes([f"grafico-harker-{c.lower()}" for c, _ in HARKER_Y])}</div>')
-    ids_novos_js = ", ".join(f"document.getElementById('{k}')" for k in figs_peate)
+    html_estr = {k: pio.to_html(f, full_html=False, include_plotlyjs=False, div_id=k, config={"responsive": True}) for k, f in figs_estr.items()}
+    ids_rosetas = [k for k in figs_estr if k.startswith("roseta-")]
+    secao_estruturas = (
+        '<h3 class="titulo-secao">Estruturas — estereograma e rosetas de direção</h3>'
+        '<div class="legenda-tipos"><em>Medidas de campo (rumo e mergulho) e lineamentos da CPRM. A convenção de rumo é suposta e está escrita no gráfico; '
+        'rosetas de linhas: comprimento em classes de 10°, na área de estudo + 5 km.</em></div>'
+        f'<div class="grafico-card">{html_estr["grafico-estereo"]}<p class="nota-estr">{estr.nota_estereograma(len(medidas_estr))}</p></div>'
+        '<div class="grade-2">' + "".join('<div class="grafico-card">' + html_estr[k] + '</div>' for k in ids_rosetas) + '</div>')
+    ids_novos_js = ", ".join(f"document.getElementById('{k}')" for k in list(figs_peate) + list(figs_estr))
     html_lito_taio = pio.to_html(fig_lito_taio, full_html=False, include_plotlyjs=False, div_id="grafico-lito-taio", config={"responsive": True})
     html_ti_taio = pio.to_html(fig_ti_taio, full_html=False, include_plotlyjs=False, div_id="grafico-ti-taio", config={"responsive": True})
 
@@ -1165,6 +1186,7 @@ def main():
   .legenda-tipos em {{ opacity: .6; }}
   .grade-2 {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; flex-shrink: 0; }}
   .grade-2 .grafico-card {{ min-width: 0; overflow: hidden; }}
+  .nota-estr {{ margin: 0; padding: 0 12px 10px; font-size: 10px; line-height: 1.4; opacity: .65; }}
   .grafico-card {{ background: var(--painel); border: 1px solid var(--borda-fraca); border-left: 4px solid {MARCA_ROXO}; border-radius: 8px; flex-shrink: 0; }}
   .leaflet-popup-content-wrapper {{ background: {MARCA_ROXO_ESCURO}; color: {MARCA_CINZA_CLARO}; border: 1px solid {MARCA_ROXO}; }}
   .leaflet-popup-tip {{ background: {MARCA_ROXO_ESCURO}; }}
@@ -1240,6 +1262,7 @@ def main():
     {secao_matrizes}
     {secao_etr_tect}
     {secao_harker}
+    {secao_estruturas}
     <div class="grafico-card">{html_lito_taio}</div>
     <div class="grafico-card">{html_ti_taio}</div>
     <div class="grafico-card painel-estatico">
@@ -1346,6 +1369,12 @@ def main():
             patch['ternary.baxis.color'] = t.texto; patch['ternary.baxis.gridcolor'] = t.grid;
             patch['ternary.caxis.color'] = t.texto; patch['ternary.caxis.gridcolor'] = t.grid;
         }}
+        if (gd.layout.polar) {{
+            patch['polar.bgcolor'] = t.painel;
+            patch['polar.angularaxis.color'] = t.texto; patch['polar.angularaxis.gridcolor'] = t.grid;
+            patch['polar.radialaxis.color'] = t.texto; patch['polar.radialaxis.gridcolor'] = t.grid;
+        }}
+        (gd.layout.annotations || []).forEach(function(a, i) {{ patch['annotations[' + i + '].font.color'] = t.texto; }});
         Plotly.relayout(gd, patch);
     }}
 

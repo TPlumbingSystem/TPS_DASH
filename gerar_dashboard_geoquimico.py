@@ -1095,6 +1095,7 @@ def main():
     estatisticas_oxidos_html = montar_linhas_estatisticas(estat_oxidos)
     estatisticas_tracos_html = montar_linhas_estatisticas(estat_tracos)
 
+    UX_CORES = (Path(__file__).parent / "ux_cores.css").read_text(encoding="utf-8").replace("body.claro", "body.tema-claro")
     html_final = f"""<!DOCTYPE html>
 <html lang="pt-br">
 <head>
@@ -1128,6 +1129,10 @@ def main():
   body.tema-claro .btn-tema {{ background: #EDE3FF; color: {MARCA_NAVY}; }}
   .btn-tema.ativo {{ opacity: 1; font-weight: 700; }}
   .btn-tema:not(.ativo) {{ opacity: 0.55; }}
+  .grupo {{ display: flex; gap: 5px; align-items: center; font-size: 12px; }}
+  .grupo > label {{ text-transform: uppercase; font-size: 10px; letter-spacing: .06em; }}
+  .grupo .btn-tema {{ opacity: 1; min-height: 28px; min-width: 28px; }}
+  {UX_CORES}
   .layout {{ display: grid; grid-template-columns: 300px 1fr 1fr; gap: 12px; padding: 12px; height: calc(100vh - 90px); min-height: 600px; }}
   .col-esquerda {{ display: flex; flex-direction: column; gap: 12px; min-height: 0; height: 100%; }}
   .painel {{ background: var(--painel); border: 1px solid {MARCA_ROXO}; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }}
@@ -1226,8 +1231,8 @@ def main():
 <header>
   <h1><b>Dashboard Geoquímico</b> — Taió</h1>
   <div class="lado-direito">
-    <button class="btn-tema ativo" id="btn-tema-escuro" onclick="aplicarTemaGeral('escuro')">Tema: Escuro</button>
-    <button class="btn-tema" id="btn-tema-claro" onclick="aplicarTemaGeral('claro')">Tema: Claro</button>
+    <div class="grupo c-fundo"><label>Tema</label><button class="btn-tema ativo" id="btn-tema-escuro" onclick="aplicarTemaGeral('escuro')">Escuro</button>
+    <button class="btn-tema" id="btn-tema-claro" onclick="aplicarTemaGeral('claro')">Claro</button></div>
     {f'<img src="data:image/png;base64,{logo_b64}">' if logo_b64 else ''}
   </div>
 </header>

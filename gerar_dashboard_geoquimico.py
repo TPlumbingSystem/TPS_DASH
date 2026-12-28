@@ -39,6 +39,7 @@ from collections import Counter
 from pathlib import Path
 
 import geopandas as gpd
+import shapely
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -95,6 +96,9 @@ COR_PAINEL = "#0A2540"
 
 import sys as _sys_itx; _sys_itx.path.insert(0, str(Path(__file__).parent))
 import intrusivas as itx  # classes das intrusivas (corpo + Alto/Baixo-Ti)
+import modelo_camadas as MC  # mesmo modelo de contatos da Secao 2D livre e do Modelo 3D (copia local + modelo_camadas_dados.json)
+_DADOS_MC = MC.carregar(Path(__file__).parent / "modelo_camadas_dados.json")
+_FALTAS_MC = MC.agrupar_faltas(_DADOS_MC)
 COR_SILL = "#49B18C"
 COR_DIQUE = "#AFEC7C"
 NOMES_CAMADAS = ["Teresina", "Serra Alta", "Irati", "Palermo", "Rio Bonito"]
@@ -220,11 +224,9 @@ def elevacao_serra_alta(x, y, elevacao_fn):
 
 
 def calcular_volume_sill_m3(grupo_sill, elevacao_fn, passo=80.0):
-    """Volume do sill (m3) integrando numericamente (topo real - base
-    geologica) numa grade regular sobre cada lobo -- mesma base "topo da
-    Serra Alta com piso minimo de 27m" usada no visualizador 3D/secao 2D
-    (ver elevacao_serra_alta), so que aqui vira um numero agregado em vez de
-    uma malha 3D."""
+    """Volume do sill (m3) integrando numericamente (topo real - base) numa grade regular sobre cada lobo -- mesma base de
+    LAMINA paralela ao acamamento do visualizador 3D e da secao 2D livre (plano + cota minima do relevo no poligono, nunca abaixo do
+    topo do Irati, piso minimo de 27 m), so que aqui vira um numero agregado em vez de uma malha 3D. Espessura minima, nao medida."""
     volume_total = 0.0
     celula_m2 = passo * passo
     for poligono in grupo_sill.geometry:
@@ -235,14 +237,16 @@ def calcular_volume_sill_m3(grupo_sill, elevacao_fn, passo=80.0):
             ys = np.arange(miny + passo / 2, maxy, passo)
             if len(xs) == 0 or len(ys) == 0:
                 xs, ys = np.array([(minx + maxx) / 2]), np.array([(miny + maxy) / 2])
-            mascara_pt = prep(parte)
-            for x in xs:
-                for y in ys:
-                    if not mascara_pt.contains(Point(x, y)):
-                        continue
-                    z_topo = elevacao_fn(x, y)
-                    z_base = min(elevacao_serra_alta(x, y, elevacao_fn), z_topo - ESPESSURA_MINIMA_SILL)
-                    volume_total += (z_topo - z_base) * celula_m2
+            gxx, gyy = np.meshgrid(xs, ys)
+            dentro_ = shapely.contains_xy(parte, gxx, gyy)
+            if not dentro_.any():
+                continue
+            px_, py_ = gxx[dentro_], gyy[dentro_]
+            z_topo = np.array([elevacao_fn(a, b) for a, b in zip(px_, py_)])
+            c2 = MC.contatos_grade(px_, py_, z_topo, dados=_DADOS_MC, faltas=_FALTAS_MC)[2]
+            des = MC.deslocamento(px_, py_, _DADOS_MC, _DADOS_MC["par"]["rejeito_padrao"], faltas=_FALTAS_MC)
+            z_base = MC.base_soleira_pontos(px_, py_, [parte], elevacao_fn, c2, des, ESPESSURA_MINIMA_SILL, z_topo)
+            volume_total += float(np.sum(z_topo - z_base)) * celula_m2
     return volume_total
 
 
@@ -287,16 +291,17 @@ def calcular_colunas(registros):
             continue
         x, y = float(r["x"]), float(r["y"])
         z = elevacao_fn(x, y)
-        tilt = Z_REF_TILT + TREND_A * (x - TREND_X0) + TREND_B * (y - TREND_Y0)
-        contatos = [z if m == 0 else min(tilt - PROFUNDIDADES_CAMADAS[m], z) for m in range(len(PROFUNDIDADES_CAMADAS))]
+        contatos = [float(c[0]) for c in MC.contatos_grade(np.array([x]), np.array([y]), np.array([z]), dados=_DADOS_MC, faltas=_FALTAS_MC)]
         ponto = Point(x, y)
         no_sill = sill_geom.contains(ponto)
         no_dique = dique_geom.contains(ponto)
 
         segs = []  # [nome, topo_m, base_m, cor]
         if no_sill:
-            base_sill = max(ESPESSURA_MINIMA_SILL, z - elevacao_serra_alta(x, y, elevacao_fn))
             rot = next((r for r, g in classes_sill if g.contains(ponto)), "Soleira (diabásio)")
+            _g = next((g for r, g in classes_sill if r == rot), sill_geom)
+            _des = MC.deslocamento(np.array([x]), np.array([y]), _DADOS_MC, _DADOS_MC["par"]["rejeito_padrao"], faltas=_FALTAS_MC)
+            base_sill = float(z - MC.base_soleira_pontos(np.array([x]), np.array([y]), [_g], elevacao_fn, np.array([contatos[2]]), _des, ESPESSURA_MINIMA_SILL, np.array([z]))[0])
             segs.append([rot, 0.0, base_sill, itx.COR_ROTULO.get(rot, COR_SILL)])
             piso = base_sill
         elif z <= QUATERNARIO_LIMIAR_REAL:

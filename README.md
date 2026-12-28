@@ -132,3 +132,7 @@ Seção "Estruturas" do painel de gráficos, gerada por `estruturas_dash.py`:
 - **Rosetas de direção** (classes de 10°, simétricas): falhas, fraturas e diques da CPRM e lineamentos locais (+/−), pelo comprimento na área de estudo + 5 km; rumo das estruturas de campo e do acamamento, pelo número de medidas.
 - **Convenção de rumo:** a coluna `azimute_ou_strike_deg` é tratada como rumo pela regra da mão direita. Essa convenção **não está registrada** no banco de dados; é uma suposição e está escrita no gráfico.
 - Os dados de campo aparecem sempre como "dado de campo".
+
+### Leaflet local
+
+O Leaflet 1.9.4 (licença BSD-2) fica em `vendor/leaflet/` e é embutido no HTML ao gerar a página; ela não carrega mais nada do `unpkg.com`. Só o mapa-base (satélite, relevo) usa rede e continua opcional. No dashboard, os ícones do mapa do Plotly ainda vêm do `unpkg.com` (só aparecem em mapas com símbolos, e a falta deles não quebra nada).
